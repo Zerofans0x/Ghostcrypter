@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "ghost_crypto"
 version = "1.0.0"
 edition = "2021"
@@ -14,17 +14,14 @@ extension-module = ["pyo3/extension-module"]
 [dependencies]
 pyo3 = { version = "0.20", features = ["extension-module"] }
 aes = "0.8"
-cbc = "0.1"
-ctr = "0.9"
+block-modes = "0.9"        # For CBC mode
+cipher = "0.4"              # For KeyIvInit trait
 sha2 = "0.10"
-blake3 = "1.5"
 hex = "0.4"
 uuid = { version = "1.7", features = ["v4"] }
 rand = "0.8"
-goblin = "0.7.1"
-zip = { version = "0.6", default-features = false, features = ["deflate"] }
 flate2 = "1.0"
-tempfile = "3.8"
 base64 = "0.21"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+winapi = { version = "0.3", features = ["winbase", "winsvc", "winnt", "errhandlingapi", "processthreadsapi", "handleapi"] }
