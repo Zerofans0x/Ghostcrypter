@@ -8,8 +8,7 @@ router = APIRouter()
 
 @router.post("/presets", response_model=PresetResponse)
 def save_preset(preset: PresetCreate, db: Session = Depends(get_db)):
-    # User ID injection assumed
-    user_id = 1
+    user_id = 1  # TODO: Get from JWT token
     p = Preset(user_id=user_id, name=preset.name, config_json=preset.config_json)
     db.add(p)
     db.commit()

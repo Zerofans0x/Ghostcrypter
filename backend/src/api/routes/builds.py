@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, File
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 from src.database import get_db
-from src.models import Build, BuildStatus
+from src.models import Build, BuildStatus, User
 from src.api.schemas import BuildStartRequest, BuildResponse
 from src.workers.celery_app import celery_app
-from src.utils.s3_client import get_minio_client, upload_file, get_presigned_url
+from src.utils.s3_client import get_minio_client, get_presigned_url
 from src.config import Config
 from datetime import datetime, timedelta
 
@@ -12,16 +12,13 @@ router = APIRouter()
 
 @router.post("/build/start", response_model=BuildResponse)
 def start_build(req: BuildStartRequest, db: Session = Depends(get_db)):
-    # User ID injection via JWT middleware should happen here.
-    # For brevity, assuming user_id = 1 in demo context.
-    user_id = 1 
+    user_id = 1  # TODO: Get from JWT token
     
     user = db.query(User).filter(User.id == user_id).first()
-    if not user or user.license_key not in ["valid_license"]: # Check license in DB
-         raise HTTPException(403, "License expired")
-
-    # Check Quota
-    # Logic: quota_used + 1 <= quota_total
+    if not user:
+        raise HTTPException(404, "User not found")
+    if user.license_key not in ["valid_license"]:
+        raise HTTPException(403, "License expired")
     
     build = Build(
         user_id=user_id,
@@ -33,7 +30,6 @@ def start_build(req: BuildStartRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(build)
     
-    # Queue Task
     celery_app.send_task("build_payload", args=[build.id])
     
     return BuildResponse(id=build.id, status=build.status, progress=0)

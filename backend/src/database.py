@@ -3,7 +3,12 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from src.config import Config
 
-engine = create_engine(Config.POSTGRES_URL)
+# SQLite works with SQLite, PostgreSQL works with pgsql
+engine = create_engine(
+    Config.POSTGRES_URL, 
+    connect_args={"check_same_thread": False} if "sqlite" in Config.POSTGRES_URL else {}
+)
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
@@ -13,7 +18,3 @@ def get_db():
         yield db
     finally:
         db.close()
-
-# Initialize DB tables on startup
-with engine.connect() as conn:
-    Base.metadata.create_all(conn)

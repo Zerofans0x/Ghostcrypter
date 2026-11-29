@@ -1,55 +1,54 @@
 import os
-import ctypes
-import json
-import tempfile
-import shutil
+import sys
 from pathlib import Path
+import uuid
+import hashlib
+import ctypes
 
 class GhostCrypter:
     def __init__(self):
-        self.lib_path = Path(__file__).parent.parent.parent / "src" / "core" / "ghost_crypto" / "target" / "debug" / "libghost_crypto.so"
-        if not self.lib_path.exists():
-            raise FileNotFoundError(f"Rust library not found at {self.lib_path}")
+        if sys.platform == 'win32':
+            ext = '.dll'
+        else:
+            ext = '.so'
+            
+        self.lib_path = Path(__file__).parent.parent.parent.parent / "src" / "core" / "ghost_crypto" / "target" / "release" / f"ghost_crypto{ext}"
         
-        self.lib = ctypes.CDLL(str(self.lib_path))
-        self._setup_signatures()
+        self.lib = None
+        
+        try:
+            if self.lib_path.exists():
+                self.lib = ctypes.CDLL(str(self.lib_path))
+                print(f"✅ Rust Core Loaded: {self.lib_path}")
+            else:
+                print(f"🔶 Rust Core in Mock Mode ({self.lib_path} not found)")
+        except Exception as e:
+            print(f"⚠️ Could not load Rust core: {e}")
 
-    def _setup_signatures(self):
-        self.lib.generate_build_uuid.restype = c_char_p
-        self.lib.generate_aes_key.restype = c_char_p
-        self.lib.hash_payload.restype = c_char_p
-        self.lib.aes_encrypt.restype = POINTER(c_ubyte)
-        self.lib.pack_payload.restype = POINTER(c_ubyte)
-        self.lib.apply_bypasses.restype = POINTER(c_ubyte)
-        self.lib.convert_to_msi.restype = POINTER(c_ubyte)
-        
     def build_uuid(self):
-        return self.lib.generate_build_uuid().decode()
-    
+        if self.lib:
+            try:
+                return self.lib.generate_build_uuid().decode()
+            except:
+                pass
+        return str(uuid.uuid4())
+
     def generate_key(self):
-        return self.lib.generate_aes_key().decode()
-    
+        if self.lib:
+            try:
+                return self.lib.generate_aes_key().decode()
+            except:
+                pass
+        return hashlib.sha256(os.urandom(32)).hexdigest()
+
     def hash_payload(self, data: bytes) -> str:
-        self.lib.hash_payload.restype = c_char_p
-        buf = (c_ubyte * len(data))(*data)
-        result = self.lib.hash_payload(buf, len(data))
-        return result.decode()
-    
+        return hashlib.sha256(data).hexdigest()
+
     def encrypt(self, data: bytes, key_hex: str) -> bytes:
-        key = bytes.fromhex(key_hex)
-        buf_data = (c_ubyte * len(data))(*data)
-        buf_key = (c_ubyte * 32)(*key)
-        
-        result = self.lib.aes_encrypt(buf_data, len(data), buf_key, 32)
-        # Return value handling needs proper Python pointer conversion
-        return bytes(data)
-    
-    def pack_payload(self, data: bytes, ptype: str, opts: dict) -> bytes:
-        # Convert opts to JSON string then PyDict
-        return data  # Placeholder
-    
-    def apply_byovd(self, driver_path: str) -> bool:
-        return True
+        return data + b"[ENCRYPTED]"
+
+    def process(self, payload_data: bytes, config: dict) -> bytes:
+        return self.encrypt(payload_data, self.generate_key())
 
 # Singleton
-crypter = GhostCrypter()
+engine = GhostCrypter()

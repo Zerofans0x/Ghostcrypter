@@ -13,7 +13,7 @@ class UserResponse(BaseModel):
     username: str
     quota_total: int
     quota_used: int
-    license_status: str
+    license_status: str = "active"
     
     class Config:
         from_attributes = True
@@ -26,12 +26,13 @@ class PresetResponse(BaseModel):
     id: int
     name: str
     created_at: datetime
+    
     class Config:
         from_attributes = True
 
 class BuildStartRequest(BaseModel):
     preset_id: Optional[int] = None
-    config_json: Dict[str, Any] # Full configuration object
+    config_json: Dict[str, Any]
     payload_url: Optional[str] = None 
 
 class BuildResponse(BaseModel):
@@ -40,6 +41,9 @@ class BuildResponse(BaseModel):
     progress: int
     logs: Optional[str] = None
     download_url: Optional[str] = None
+    
+    class Config:
+        from_attributes = True
 
 class AuthResponse(BaseModel):
     access_token: str

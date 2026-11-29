@@ -19,7 +19,7 @@ class APIToken(Base):
     __tablename__ = "api_tokens"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer) # Foreign Key logic handled in relationship
+    user_id = Column(Integer)
     name = Column(String)
     token_hash = Column(String, unique=True, nullable=False)
     is_active = Column(Boolean, default=True)

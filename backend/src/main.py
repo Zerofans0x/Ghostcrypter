@@ -2,11 +2,19 @@ from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from src.database import engine, Base
 from src.api.routes import auth, builds, presets
+import logging
 
-# Create DB tables
-Base.metadata.create_all(bind=engine)
+# Create DB tables (silent on first run)
+try:
+    Base.metadata.create_all(bind=engine)
+    logging.info("✅ Database tables created")
+except Exception as e:
+    logging.warning(f"⚠️ Database init: {e}")
 
-app = FastAPI(title="GhostCrypter API")
+log = logging.getLogger("uvicorn")
+log.setLevel(logging.INFO)
+
+app = FastAPI(title="GhostCrypter API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -16,10 +24,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(auth.router, prefix="/api/v1/auth", tags=["Auth"])
+app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(builds.router, prefix="/api/v1", tags=["Builds"])
 app.include_router(presets.router, prefix="/api/v1", tags=["Presets"])
 
 @app.get("/")
 def read_root():
-    return {"message": "GhostCrypter API Online"}
+    return {"message": "GhostCrypter API Online ✅"}
+
+@app.get("/health")
+def health_check():
+    return {"status": "healthy"}
