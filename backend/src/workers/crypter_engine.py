@@ -1,4 +1,5 @@
-﻿import os
+﻿
+import os
 import sys
 import json
 import uuid
@@ -55,11 +56,23 @@ class GhostCrypter:
             return bytes(self.lib.encrypt_payload(list(data), key_hex))
         return data + b"[ENCRYPTED]"
 
+    def decrypt(self, data: bytes, key_hex: str) -> bytes:
+        if self.lib and hasattr(self.lib, "decrypt_payload"):
+            return bytes(self.lib.decrypt_payload(list(data), key_hex))
+        if data.endswith(b"[ENCRYPTED]"):
+            return data[: -len(b"[ENCRYPTED]")]
+        return data
+
     def process(self, payload_data: bytes, config: dict) -> bytes:
         if self.lib and hasattr(self.lib, "run_protector"):
             return bytes(self.lib.run_protector(list(payload_data), json.dumps(config)))
         key = self.generate_key()
         return self.encrypt(payload_data, key)
 
+    def protect(self, payload_data: bytes, config: dict) -> bytes:
+        return self.process(payload_data, config)
 
-engine = GhostCrypter()
+
+crypter = GhostCrypter()
+engine = crypter
+
