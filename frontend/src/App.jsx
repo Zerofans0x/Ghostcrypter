@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import Builder from './components/Builder';
+import Builder from '../src/store/components/Builder';
 import './index.css';
 
 function App() {

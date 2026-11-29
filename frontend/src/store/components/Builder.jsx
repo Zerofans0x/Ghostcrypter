@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Settings, Play, Box, Upload } from 'lucide-react';
-import { useAppStore } from '../store/store';
+import { useAppStore } from '../store';
 
 const Builder = () => {
   const [step, setStep] = useState(1);
