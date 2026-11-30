@@ -1,15 +1,69 @@
+import secrets
 from datetime import datetime, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from src.database import get_db
 from src.models import User, License
-from src.api.schemas import RegisterRequest, LoginRequest, AuthResponse, UserResponse
+from src.api.schemas import (
+    RegisterRequest, LoginRequest, AuthResponse, UserResponse,
+    ForgotPasswordRequest, ResetPasswordRequest,
+)
 from src.utils.auth import (
     create_access_token, verify_password, get_password_hash, get_current_user,
 )
 
 router = APIRouter()
 
+RESET_TOKEN_MINUTES = 30
+
+
+# ---------- Password reset ----------
+
+@router.post("/forgot-password")
+def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == req.username).first()
+
+    # Always return success — never leak whether a username exists
+    if not user:
+        return {"detail": "If that account exists, a reset token has been issued."}
+
+    raw_token = secrets.token_urlsafe(32)
+    user.reset_token = get_password_hash(raw_token)   # store hash, not the token
+    user.reset_token_expires = datetime.utcnow() + timedelta(minutes=RESET_TOKEN_MINUTES)
+    db.commit()
+
+    # ── DEV MODE: show token directly ─────────────────────────────
+    return {
+        "detail": "Reset token issued (valid 30 minutes).",
+        "dev_token": raw_token,      # ← REMOVE when email is wired up
+    }
+    # ── PRODUCTION: send via email here instead ──────────────────
+
+
+@router.post("/reset-password")
+def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
+    candidates = db.query(User).filter(User.reset_token.isnot(None)).all()
+
+    for u in candidates:
+        if u.reset_token_expires and u.reset_token_expires.replace(tzinfo=None) < datetime.utcnow():
+            # expired — clean up, carry on
+            u.reset_token = None
+            u.reset_token_expires = None
+            db.commit()
+            continue
+
+        if verify_password(req.token, u.reset_token):
+            u.hashed_password = get_password_hash(req.new_password)
+            u.reset_token = None
+            u.reset_token_expires = None
+            db.commit()
+            return {"detail": "Password updated. You can sign in now."}
+
+    raise HTTPException(400, "Invalid or expired token")
+
+
+# ---------- Helpers ----------
 
 def _days_left(license: License) -> int:
     elapsed = datetime.utcnow() - license.created_at.replace(tzinfo=None)
@@ -29,15 +83,15 @@ def _user_response(db: Session, user: User) -> UserResponse:
     )
 
 
+# ---------- Auth ----------
+
 @router.post("/register", response_model=AuthResponse)
 def register(req: RegisterRequest, db: Session = Depends(get_db)):
-    # Username / email uniqueness
     if db.query(User).filter(User.username == req.username).first():
         raise HTTPException(400, "Username already taken")
     if db.query(User).filter(User.email == req.email).first():
         raise HTTPException(400, "Email already registered")
 
-    # License key validation — the core gate
     license = db.query(License).filter(License.key == req.license_key).first()
     if not license:
         raise HTTPException(400, "Invalid license key")
@@ -57,7 +111,7 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
         quota_used=0,
     )
     db.add(user)
-    db.flush()  # get user.id before committing
+    db.flush()
 
     license.is_used = True
     license.used_by = user.id

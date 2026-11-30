@@ -1,4 +1,5 @@
-import { useState } from 'react';
+
+import React, {useState} from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/auth';
 
@@ -32,20 +33,28 @@ const Login = () => {
 
                 <label className="block text-sm text-gray-400 mb-1">Username</label>
                 <input value={username} onChange={e => setUsername(e.target.value)}
-                    className="w-full bg-ghost-900 border border-ghost-700 rounded p-3 mb-4 focus:border-ghost-accent outline-none" />
+    className="w-full bg-ghost-900 border border-ghost-700 rounded p-3 mb-4 
+               text-gray-100 focus:border-ghost-accent outline-none" />
+
 
                 <label className="block text-sm text-gray-400 mb-1">Password</label>
                 <input type="password" value={password} onChange={e => setPassword(e.target.value)}
-                    className="w-full bg-ghost-900 border border-ghost-700 rounded p-3 mb-6 focus:border-ghost-accent outline-none" />
+                    className="w-full bg-ghost-900 border border-ghost-700 rounded p-3 mb-4 
+               text-gray-100 focus:border-ghost-accent outline-none" />
 
                 <button disabled={busy}
                     className="w-full bg-ghost-accent text-black font-bold py-3 rounded hover:bg-emerald-600 disabled:opacity-50">
                     {busy ? "Signing in…" : "Sign In"}
                 </button>
+                
 
                 <p className="text-center text-gray-500 text-sm mt-4">
                     No account? <Link to="/register" className="text-ghost-accent">Register with a license key</Link>
                 </p>
+                <p className="text-center text-gray-500 text-sm mt-2">
+    <Link to="/forgot-password" className="hover:text-ghost-accent transition">Forgot password?</Link>
+</p>
+
             </form>
         </div>
     );

@@ -10,6 +10,10 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     license_key = Column(String, unique=True, nullable=False)
+        # Password reset
+    reset_token = Column(String, nullable=True, index=True)     # hashed token
+    reset_token_expires = Column(DateTime, nullable=True)
+
     quota_total = Column(BigInteger, default=10)
     quota_used = Column(BigInteger, default=0)
     mfa_enabled = Column(Boolean, default=False)

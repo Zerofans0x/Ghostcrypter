@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/auth';
 
@@ -40,7 +40,8 @@ const Register = () => {
                     <div key={key} className="mb-4">
                         <label className="block text-sm text-gray-400 mb-1">{label}</label>
                         <input type={type} value={form[key]} onChange={set(key)}
-                            className="w-full bg-ghost-900 border border-ghost-700 rounded p-3 focus:border-ghost-accent outline-none" />
+                            className="w-full bg-ghost-900 border border-ghost-700 rounded p-3 mb-4 
+               text-gray-100 focus:border-ghost-accent outline-none"/>
                     </div>
                 ))}
 

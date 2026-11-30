@@ -1,3 +1,8 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+
+input, select, textarea {
+    color: #e5e7eb; /* gray-200 */
+}

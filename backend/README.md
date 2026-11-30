@@ -723,3 +723,37 @@ Real-time Progress	✅	✅ Polling	✅
 Presets/Save	✅	✅ Future	⏳
 🎯 You are ready to test! Open http://localhost:5173 in your browser and start building artifacts with all 11+ formats and bypass options! 🚀
 
+
+
+# Terminal 1 — Build Rust with the venv Python locked in
+cd C:\development\startups\Ghostcrypter\backend\src\core\ghost_crypto
+cargo build --release
+# (or maturin build --release && pip install target\wheels\*.whl)
+# Verify: "✅ Rust Core Loaded" with fresh timestamp on next API boot
+
+# Terminal 2 — API
+cd C:\development\startups\Ghostcrypter\backend
+.\venv\Scripts\activate
+python -m uvicorn src.main:app --reload --port 8000
+
+# Terminal 3 — Celery
+cd C:\development\startups\Ghostcrypter\backend
+.\venv\Scripts\activate
+celery -A src.workers.celery_app:app worker -l info -E --pool=solo
+# NOTE: on Windows, Celery needs --pool=solo (prefork doesn't work cleanly on Windows)
+# — if your worker crashes with a "Permission denied" / billiard error, that's the fix.
+
+# Terminal 4 — Frontend
+cd C:\development\startups\Ghostcrypter\frontend
+npm run dev
+
+
+
+# Terminal A — API          (should boot with NO "Rust Core Loaded" print, no errors)
+python -m uvicorn src.main:app --reload --port 8000
+
+# Terminal B — Worker
+celery -A src.workers.celery_app:app worker -l info -E --pool=solo
+
+# Terminal C — Frontend
+cd ..\frontend; npm run dev
