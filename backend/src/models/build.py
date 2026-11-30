@@ -18,6 +18,7 @@ class Build(Base):
     # Input
     payload_name = Column(String)
     payload_hash = Column(String)
+    payload_s3_key = Column(String)
 
     # Config
     config_json = Column(JSON, default={})

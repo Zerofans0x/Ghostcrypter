@@ -1,53 +1,87 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from datetime import datetime, timedelta
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from src.database import get_db
-from src.models import User
-from src.api.schemas import UserCreate, UserResponse, AuthResponse  # Fixed import path
-from src.utils.auth import create_access_token, get_password_hash, verify_password  # Added verify_password
+from src.models import User, License
+from src.api.schemas import RegisterRequest, LoginRequest, AuthResponse, UserResponse
+from src.utils.auth import (
+    create_access_token, verify_password, get_password_hash, get_current_user,
+)
 
 router = APIRouter()
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
 
-def get_current_user(token: str, db: Session):
-    from jose import jwt, JWTError
-    from src.config import Config
-    try:
-        payload = jwt.decode(token, Config.SECRET_KEY, algorithms=[Config.ALGORITHM])
-        user_id: int = payload.get("sub")
-        if user_id is None:
-            raise HTTPException(status_code=401, detail="Invalid token")
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
-    
-    user = db.query(User).filter(User.id == user_id).first()
-    if user is None:
-        raise HTTPException(status_code=401, detail="User not found")
-    return user
 
-@router.post("/register", response_model=UserResponse)
-def register(user_in: UserCreate, db: Session = Depends(get_db)):
-    # Check if user/email exists
-    user = db.query(User).filter(User.username == user_in.username).first()
-    if user:
-        raise HTTPException(status_code=400, detail="Username exists")
-    
-    new_user = User(
-        username=user_in.username,
-        email=user_in.email,
-        hashed_password=get_password_hash(user_in.password),
-        license_key=user_in.license_key
+def _days_left(license: License) -> int:
+    elapsed = datetime.utcnow() - license.created_at.replace(tzinfo=None)
+    return max(0, license.duration_days - elapsed.days)
+
+
+def _user_response(db: Session, user: User) -> UserResponse:
+    lic = db.query(License).filter(License.used_by == user.id).first()
+    return UserResponse(
+        id=user.id,
+        username=user.username,
+        email=user.email,
+        quota_total=user.quota_total,
+        quota_used=user.quota_used,
+        license_status="active" if lic and lic.is_active and _days_left(lic) > 0 else "expired",
+        license_days_left=_days_left(lic) if lic else 0,
     )
-    db.add(new_user)
-    db.commit()
-    db.refresh(new_user)
-    return new_user
 
-@router.post("/token", response_model=AuthResponse)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == form_data.username).first()
-    if not user or not verify_password(form_data.password, user.hashed_password):
-        raise HTTPException(status_code=401, detail="Incorrect email or password")
-    
-    access_token = create_access_token(data={"sub": user.id})
-    return {"access_token": access_token, "token_type": "bearer"}
+
+@router.post("/register", response_model=AuthResponse)
+def register(req: RegisterRequest, db: Session = Depends(get_db)):
+    # Username / email uniqueness
+    if db.query(User).filter(User.username == req.username).first():
+        raise HTTPException(400, "Username already taken")
+    if db.query(User).filter(User.email == req.email).first():
+        raise HTTPException(400, "Email already registered")
+
+    # License key validation — the core gate
+    license = db.query(License).filter(License.key == req.license_key).first()
+    if not license:
+        raise HTTPException(400, "Invalid license key")
+    if not license.is_active:
+        raise HTTPException(403, "License key has been revoked")
+    if license.is_used:
+        raise HTTPException(403, "License key already used by another account")
+    if _days_left(license) == 0:
+        raise HTTPException(403, "License key has expired")
+
+    user = User(
+        username=req.username,
+        email=req.email,
+        hashed_password=get_password_hash(req.password),
+        license_key=license.key,
+        quota_total=license.builds_quota,
+        quota_used=0,
+    )
+    db.add(user)
+    db.flush()  # get user.id before committing
+
+    license.is_used = True
+    license.used_by = user.id
+    db.commit()
+    db.refresh(user)
+
+    token = create_access_token(data={"sub": str(user.id)})
+    return AuthResponse(access_token=token, user=_user_response(db, user))
+
+
+@router.post("/login", response_model=AuthResponse)
+def login(req: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == req.username).first()
+    if not user or not verify_password(req.password, user.hashed_password):
+        raise HTTPException(401, "Incorrect username or password")
+
+    lic = db.query(License).filter(License.used_by == user.id).first()
+    if lic and (not lic.is_active or _days_left(lic) == 0):
+        raise HTTPException(403, "License expired or revoked")
+
+    token = create_access_token(data={"sub": str(user.id)})
+    return AuthResponse(access_token=token, user=_user_response(db, user))
+
+
+@router.get("/me", response_model=UserResponse)
+def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return _user_response(db, user)

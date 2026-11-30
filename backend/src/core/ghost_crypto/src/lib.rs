@@ -92,7 +92,7 @@ fn run_protector(payload: Vec<u8>, config: &str) -> PyResult<Vec<u8>> {
         "exe" => packer::pack_exe(p1.clone()),
         "dll" => packer::pack_dll(p1.clone()),
         "msi" => packer::pack_msi(p1.clone()),
-        "iso" => packer::pack_iso(p1.clone()),
+        "iso" => packer::pack_iso(p1.clone(), None),
         _ => Ok(p1),
     }?;
 
