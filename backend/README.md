@@ -142,7 +142,9 @@ cd backend
 python -m scripts.create_license --builds 100 --days 30
 # → GHOST-XXXX-XXXX  (single-use; binds to the first account that registers it)
 ```
-
+zerofans94@gmail.com
+Atomphysics@124
+zerofans
 ---
 
 ## User Flow
