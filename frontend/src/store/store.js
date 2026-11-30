@@ -5,6 +5,12 @@ import axios from 'axios';
 
 const API_URL = "http://localhost:8000/api/v1";
 
+// Every build/api request carries the stored auth token
+const authHeaders = () => {
+    const token = localStorage.getItem('token');
+    return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
 export const useAppStore = create((set, get) => ({
     user: null,
     token: localStorage.getItem('token') || null,
@@ -21,13 +27,15 @@ export const useAppStore = create((set, get) => ({
 
     logout: () => {
         if (get().pollId) clearInterval(get().pollId);
-        set({ user: null, token: null, pollId: null });
+        set({ user: null, token: null, pollId: null, status: "IDLE" });
         localStorage.removeItem('token');
     },
 
     fetchBuildStatus: async (buildId) => {
         try {
-            const res = await axios.get(`${API_URL}/build/${buildId}/status`);
+            const res = await axios.get(`${API_URL}/build/${buildId}/status`, {
+                headers: authHeaders(),
+            });
             const d = res.data;
 
             set({
@@ -37,7 +45,6 @@ export const useAppStore = create((set, get) => ({
                 downloadUrl: d.download_url,
             });
 
-            // Stop polling when terminal state is reached
             if (["success", "failed", "expired"].includes(d.status)) {
                 if (get().pollId) {
                     clearInterval(get().pollId);
@@ -53,33 +60,38 @@ export const useAppStore = create((set, get) => ({
     startBuild: async (configJson, file) => {
         set({ status: "UPLOADING", currentBuildProgress: 0, logs: "Uploading payload...", downloadUrl: null });
 
-        // Stage 1: upload the actual file
+        // Stage 1: upload the file — WITH the token
         let payloadInfo;
         try {
             const formData = new FormData();
             formData.append("file", file);
-            const upRes = await axios.post(`${API_URL}/build/upload`, formData);
+            const upRes = await axios.post(`${API_URL}/build/upload`, formData, {
+                headers: {
+                    ...authHeaders(),
+                    // let axios set the multipart boundary itself
+                },
+            });
             payloadInfo = upRes.data;
         } catch (err) {
-            set({ status: "FAILED", logs: `Upload failed: ${err.message}` });
+            set({ status: "FAILED", logs: `Upload failed: ${err.response?.data?.detail || err.message}` });
             return;
         }
 
         set({ logs: "Payload uploaded, queuing build..." });
 
-        // Stage 2: start the build
+        // Stage 2: start the build — WITH the token
         const res = await axios.post(`${API_URL}/build/start`, {
             payload_s3_key: payloadInfo.payload_s3_key,
             payload_name: payloadInfo.filename,
             config_json: configJson,
-        });
+        }, { headers: authHeaders() });
 
         set({
             builds: [res.data, ...get().builds],
             status: res.data.status,
         });
 
-        // Stage 3: poll live progress
+        // Stage 3: poll (already covered by fetchBuildStatus headers)
         const pollId = setInterval(() => {
             get().fetchBuildStatus(res.data.id);
         }, 2000);

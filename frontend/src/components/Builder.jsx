@@ -129,7 +129,26 @@ const Builder = () => {
                         </div>
                         <p className="text-xs text-gray-400 mt-2 font-mono">{logs || "Waiting for worker..."}</p>
                     </div>
+
                 )}
+
+                                {/* Step 4: Download */}
+                {status === "success" && downloadUrl && (
+                    <a
+                        href={downloadUrl}
+                        className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded flex justify-center items-center gap-2 mt-4 transition"
+                    >
+                        ⬇ Download Artifact
+                    </a>
+                )}
+
+                {/* Error display for failed builds */}
+                {status === "failed" && (
+                    <div className="mt-4 p-4 bg-red-900/30 border border-red-700 rounded text-sm">
+                        Build failed: {logs || "Unknown error — see worker logs"}
+                    </div>
+                )}
+
 
                 <button
                     onClick={startJob}

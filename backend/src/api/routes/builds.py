@@ -68,7 +68,7 @@ def start_build(
     user.quota_used += 1
     db.commit()
 
-    celery_app.send_task("build_payload", args=[build.id])
+    celery_app.send_task("src.workers.tasks.build_payload", args=[build.id])
     return BuildResponse(id=build.id, status=build.status, progress=0)
 
 

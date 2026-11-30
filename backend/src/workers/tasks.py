@@ -1,65 +1,101 @@
+import io
+import json
+import logging
+
 from celery import shared_task
-from src.workers.crypter_engine import engine
 from src.database import SessionLocal
 from src.models import Build, BuildStatus
+from src.workers.crypter_engine import engine
 from src.utils.s3_client import get_minio_client
-import time
-import json
+from src.config import Config
 
-@shared_task(bind=True, max_retries=5)
+logger = logging.getLogger(__name__)
+
+def ensure_bucket(client, name: str):
+    """Create the bucket if it doesn't exist (idempotent)."""
+    try:
+        if not client.bucket_exists(name):
+            client.make_bucket(name)
+    except Exception:
+        pass  # already exists / race — safe to ignore
+
+
+@shared_task(bind=True, max_retries=3)
 def build_payload(self, build_id: int):
     db = SessionLocal()
+    build = db.query(Build).filter(Build.id == build_id).first()
+    client = get_minio_client()
     try:
-        build = db.query(Build).filter(Build.id == build_id).first()
         if not build:
             raise Exception("Build not found")
-        
-        print(f"⚙️  Starting Build #{build_id}")
-        
-        # Step 1: Generating UUID & Key (10%)
+        if not build.payload_s3_key:
+            raise Exception("No payload attached to this build")
+
         build.status = BuildStatus.BUILDING
         build.progress = 10
-        build.logs = "Initializing build..."
-        build.config_json["build_uuid"] = engine.build_uuid()
-        build.config_json["encryption_key"] = engine.generate_key()
+        build.logs = "Fetching payload from storage..."
         db.commit()
-        
-        # Step 2: Processing Payload (30%)
+
+        # 1. Download the uploaded payload from MinIO
+        try:
+            resp = client.get_object(Config.BUCKET_UPLOADS, build.payload_s3_key)
+            payload_data = resp.read()
+            resp.close()
+            resp.release_conn()
+        except Exception as e:
+            raise Exception(f"Failed to fetch payload from storage: {e}")
+
         build.progress = 30
-        build.logs = "Decrypting and processing payload..."
+        build.logs = "Running protection core (Rust engine)..."
         db.commit()
-        time.sleep(1)
-        
-        # Step 3: Encrypting (50%)
-        build.progress = 50
-        build.logs = "Applying AES-256 encryption..."
-        result = engine.process(b"payload_mock_data", build.config_json)
-        db.commit()
-        time.sleep(1)
-        
-        # Step 4: Hashing (70%)
+
+        # 2. Normalize config (Postgres JSON column may give a string)
+        config = build.config_json
+        if isinstance(config, str):
+            config = json.loads(config)
+        if not isinstance(config, dict):
+            config = {}
+
+        # 3. Run the Rust engine
+        result = engine.process(payload_data, config)
+
         build.progress = 70
-        build.logs = "Calculating SHA256 hash..."
+        build.logs = "Hashing artifact..."
         db.commit()
-        
-        # Step 5: Saving to Storage (90%)
-        build.progress = 90
-        build.logs = "Uploading to secure storage..."
-        db.commit()
-        
-        # Step 6: Complete (100%)
+
+        # 4. Hash + figure out the output extension
+        final_hash = engine.hash(result)
+        fmt = config.get("format", "exe")
+        ext_map = {"exe": "exe", "dll": "dll", "msi": "msi", "iso": "iso",
+                   "bat": "bat", "vbs": "vbs", "ps1": "ps1", "js": "js",
+                   "hta": "hta", "apk": "apk"}
+        ext = ext_map.get(fmt, "bin")
+
+                # 5. Upload output to MinIO
+        ensure_bucket(client, Config.BUCKET_OUTPUTS)
+        s3_key = f"builds/{build.id}/ghost_{build.id}.{ext}"
+        client.put_object(
+            bucket_name=Config.BUCKET_OUTPUTS,
+            object_name=s3_key,
+            data=io.BytesIO(result),
+            length=len(result),
+            content_type="application/octet-stream",
+        )
+
+
         build.status = BuildStatus.SUCCESS
+        build.output_s3_key = s3_key
+        build.output_hash = final_hash
         build.progress = 100
-        build.output_hash = engine.hash_payload(result)
-        build.logs = "✅ Build Complete!"
+        build.logs = (build.logs or "") + f"\nBuild complete. SHA256: {final_hash}"
         db.commit()
-        
-        print(f"✅ Build #{build_id} completed successfully")
-        
+
     except Exception as e:
-        print(f"❌ Build #{build_id} failed: {str(e)}")
+        db.rollback()
         build.status = BuildStatus.FAILED
         build.logs = str(e)
         db.commit()
+        logger.exception(f"Build {build_id} failed")
+        raise   # don't blind-retry: bad payloads/configs are permanent failures
     finally:
         db.close()
