@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import logging
 
 from celery import shared_task
@@ -61,11 +62,18 @@ def build_payload(self, build_id: int):
         fmt = config.get("format", "exe")
 
         if fmt == "exe":
+            if not os.path.exists(Config.GHOST_LOADER_PATH):                     # ← NEW
+                raise Exception(                                                # ← NEW
+                    f"Loader template not found: {Config.GHOST_LOADER_PATH}. "  # ← NEW
+                    "Run: cd backend/src/core/ghost_loader && cargo build --release"
+                )
             build.logs = "Packing encrypted payload into loader..."
             db.commit()
             artifact, key_hex = engine.build_exe(
                 Config.GHOST_LOADER_PATH, payload_data, config
             )
+            # PyO3 returns Vec<u8> as a Python list — force to bytes
+            artifact = bytes(artifact) if isinstance(artifact, list) else artifact  # ← THE FIX
             build.logs = (build.logs or "") + \
                 f"\nAES key: {key_hex[:8]}... (embedded in loader)"
         else:

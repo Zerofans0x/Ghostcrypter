@@ -19,8 +19,8 @@ class Config:
 
     # MinIO - Added defaults to prevent None issues
     MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "localhost:9000")
-    MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY", "minio")
-    MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "minio123")
+    MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY", "minioadmin")
+    MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "minioadmin")
     MINIO_SECURE = os.getenv("MINIO_SECURE", "false").lower() == "true"
 
     # Buckets
@@ -28,7 +28,9 @@ class Config:
     BUCKET_OUTPUTS = "outputs"
 
     # Loader Path
-    GHOST_LOADER_PATH = os.getenv(
+GHOST_LOADER_PATH = os.getenv(
         "GHOST_LOADER_PATH",
-        str(base_dir / "core" / "ghost_loader" / "target" / "release" / "ghost_loader.exe")
+        str(Path(__file__).resolve().parent          # backend/src
+            / "core" / "ghost_loader"
+            / "target" / "release" / "ghost_loader.exe"),
     )

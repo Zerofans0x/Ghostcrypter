@@ -126,6 +126,10 @@ celery -A src.workers.celery_app:app worker -l info -E --pool=solo
 cd frontend
 npm run dev
 ```
+$env:MINIO_ROOT_USER = "minioadmin"
+$env:MINIO_ROOT_PASSWORD = "minioadmin"
+& "C:\minio\minio.exe" server C:\minio\data --console-address ":9001"
+
 
 Open http://localhost:5173 · API docs: http://localhost:8000/docs ·
 MinIO console: http://localhost:9001
