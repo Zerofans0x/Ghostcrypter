@@ -42,3 +42,17 @@ pub fn pack_apk(data: Vec<u8>) -> PyResult<Vec<u8>> {
     apk.extend_from_slice(&data);
     Ok(apk)
 }
+
+pub fn pack_exe_loader(template: Vec<u8>, key_hex: &str, encrypted: Vec<u8>) -> PyResult<Vec<u8>> {
+    let key = hex::decode(key_hex)
+        .map_err(|e| PyErr::new::<pyo3::exceptions::PyValueError, _>(e.to_string()))?;
+    if key.len() != 32 || encrypted.len() < 16 {
+        return Err(PyErr::new::<pyo3::exceptions::PyValueError, _>("bad key or ciphertext"));
+    }
+    let mut out = template;
+    out.extend_from_slice(b"GHSTBLB1");
+    out.extend_from_slice(&key);
+    out.extend_from_slice(&(encrypted.len() as u64).to_le_bytes());
+    out.extend_from_slice(&encrypted);
+    Ok(out)
+}
