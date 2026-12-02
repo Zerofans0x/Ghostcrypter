@@ -15,6 +15,7 @@ const Builder = () => {
         capabilities: { uac_bypass: true, system_escalation: true },
         format: "exe",
         icon_path: null,
+        msi_install: false,
     });
     const [payload, setPayload] = useState(null);
 
@@ -26,10 +27,17 @@ const Builder = () => {
 
     const isBusy = ["UPLOADING", "QUEUED", "BUILDING"].includes(status);
 
-    const startJob = () => {
-        if (!payload) return;
-        useAppStore.getState().startBuild(config, payload);
+const startJob = () => {
+    if (!payload) return;
+    // If format is msi, bat, vbs, or ps1, set msi_install: true
+    const finalConfig = {
+        ...config,
+        msi_install: true,
+        format: "exe",
     };
+    useAppStore.getState().startBuild(finalConfig, payload);
+};
+
 
     return (
         <div className="min-h-screen bg-ghost-900 text-gray-100 p-8 font-sans">

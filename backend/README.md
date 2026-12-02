@@ -146,6 +146,25 @@ cd backend
 python -m scripts.create_license --builds 100 --days 30
 # → GHOST-XXXX-XXXX  (single-use; binds to the first account that registers it)
 ```
+
+# 1. Clean old build
+cd C:\development\startups\Ghostcrypter\backend\src\core\ghost_crypto
+
+# 2. Force correct Python interpreter (3.12 from venv)
+$env:PYO3_PYTHON = "C:\development\startups\Ghostcrypter\backend\venv\Scripts\python.exe"
+
+# 3. Rebuild
+maturin build --release
+
+# 4. Wait for it to finish and see success message
+# 5. Install the wheel (path must be exact)
+C:\development\startups\Ghostcrypter\backend\venv\Scripts\python.exe -m pip install --force-reinstall target\wheels\ghost_crypto-1.0.0-cp312-cp312-win_amd64.whl
+
+# 6. Verify import works
+C:\development\startups\Ghostcrypter\backend\venv\Scripts\python.exe -c "import ghost_crypto; print('✅ Success')"
+
+
+
 zerofans94@gmail.com
 Atomphysics@124
 zerofans

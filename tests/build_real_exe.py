@@ -1,6 +1,6 @@
 """
 Phase 2 test: Build a REAL executable with the x64 loader.
-Verifies: gc.build_exe(template, payload, config) -> artifact, key
+Tests: gc.build_exe(template, payload, config) -> artifact, key
 """
 import os
 import sys
@@ -17,6 +17,7 @@ print(f"✅ Loader template found ({os.path.getsize(TEMPLATE):,} bytes)")
 
 with open(r"C:\Windows\System32\calc.exe", "rb") as f:
     payload = f.read()
+
 print(f"📄 Payload (calc.exe): {len(payload):,} bytes")
 
 config = '{"format":"exe","bypasses":{"amsi_bypass":true}}'
@@ -35,6 +36,7 @@ if isinstance(artifact, list):
 
 OUT_DIR = r"C:\Users\xpert\AppData\Local\Temp\ghostcrypter_test"
 os.makedirs(OUT_DIR, exist_ok=True)
+
 OUT = os.path.join(OUT_DIR, "calc_real.exe")
 
 with open(OUT, "wb") as f:
@@ -43,7 +45,8 @@ with open(OUT, "wb") as f:
 print(f"✅ Built artifact: {len(artifact):,} bytes")
 print(f"🔑 AES key: {key[:16]}...")
 print(f"💾 Saved: {OUT}")
-print()
-print(">>> NOW RUN THIS:")
+
+print(f"\n>>> NOW RUN THIS:")
 print(f">>>   cd {OUT_DIR}")
 print(">>>   .\\calc_real.exe")
+
