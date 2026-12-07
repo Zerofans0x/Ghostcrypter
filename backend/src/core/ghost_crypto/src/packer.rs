@@ -43,11 +43,24 @@ pub fn pack_apk(data: Vec<u8>) -> PyResult<Vec<u8>> {
     Ok(apk)
 }
 const LOADER_MAGIC: &[u8; 8] = b"GHOSTLD!";
+use rand::Rng;
 
 pub fn pack_exe_loader(template: Vec<u8>, key_hex: &str, encrypted: Vec<u8>) -> PyResult<Vec<u8>> {
     let mut out = template;
-    out.extend_from_slice(LOADER_MAGIC);
-    out.extend_from_slice(key_hex.as_bytes()); // exactly 64 bytes
-    out.extend_from_slice(&encrypted);        // IV(16) + ciphertext
+    let mut rng = rand::thread_rng();
+
+    // Randomize Dos Header Bytes (Offset 3-6)
+    // This changes how the file appears in hex viewers slightly
+    if out.len() > 6 {
+        out[3] = rng.gen();
+        out[4] = rng.gen();
+        out[5] = rng.gen();
+        out[6] = rng.gen();
+    }
+
+    out.extend_from_slice(b"GHOSTLD!");
+    out.extend_from_slice(key_hex.as_bytes());
+    out.extend_from_slice(&encrypted);
+    
     Ok(out)
 }
