@@ -2,12 +2,14 @@ from sqlalchemy import Column, Integer, String, DateTime, Enum, Text, JSON, BigI
 from sqlalchemy.sql import func
 from src.database import Base
 
+
 class BuildStatus:
     QUEUED = "queued"
     BUILDING = "building"
     SUCCESS = "success"
     FAILED = "failed"
     EXPIRED = "expired"
+
 
 class Build(Base):
     __tablename__ = "builds"
@@ -17,7 +19,7 @@ class Build(Base):
 
     # Input
     payload_name = Column(String)
-    payload_hash = Column(String)
+    payload_hash = Column(String, nullable=True)
     payload_s3_key = Column(String)
 
     # Config
@@ -28,12 +30,13 @@ class Build(Base):
         BuildStatus.QUEUED, BuildStatus.BUILDING, BuildStatus.SUCCESS,
         BuildStatus.FAILED, BuildStatus.EXPIRED,
         name="build_status"
-    ), default=BuildStatus.QUEUED)
+    ), default=BuildStatus.QUEUED, nullable=False)
 
     progress = Column(Integer, default=0)
-    output_s3_key = Column(String)
-    output_hash = Column(String)
+    output_s3_key = Column(String, nullable=True)
+    output_hash = Column(String, nullable=True)
+    download_url = Column(String, nullable=True)  # ✅ FIXED: Added this column
 
-    logs = Column(Text)
+    logs = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
-    expires_at = Column(DateTime)
+    expires_at = Column(DateTime(timezone=True), nullable=True)

@@ -1,34 +1,59 @@
 import os
-from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")   # backend/.env
+load_dotenv()
 
 
 class Config:
-    SECRET_KEY = os.getenv("SECRET_KEY")   # now actually read from .env
+    # ==================== Database ====================
+    # Use POSTGRES_URL for PostgreSQL (your current setup)
+    POSTGRES_URL = os.getenv(
+        "DATABASE_URL",
+        "postgresql://ghostcrypter:ghostpass@localhost:5432/ghostcrypter"
+    )
+    
+    # Also keep SQLALCHEMY_DATABASE_URL as an alias (for compatibility)
+    SQLALCHEMY_DATABASE_URL = POSTGRES_URL
 
-    ALGORITHM = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES = 30
+    # ==================== JWT Auth ====================
+    JWT_SECRET_KEY = os.getenv(
+        "JWT_SECRET_KEY",
+        "ghostcrypter-secret-key-change-in-production"
+    )
+    JWT_ALGORITHM = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv(
+        "ACCESS_TOKEN_EXPIRE_MINUTES",
+        "1440"
+    ))  # 24 hours
 
-    # DB
-    POSTGRES_URL = os.getenv("POSTGRES_URL", "postgresql://ghost:admin@localhost:5432/ghostdb")
-
-    # Redis
-    REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-
-    # MinIO
+    # ==================== MinIO / S3 ====================
     MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "localhost:9000")
     MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY", "minioadmin")
     MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "minioadmin")
-    MINIO_SECURE = os.getenv("MINIO_SECURE", "false").lower() == "true"
+    MINIO_SECURE = os.getenv("MINIO_SECURE", "false").lower() in ("true", "1", "yes")
 
-    # Buckets
+    # S3 Bucket Names
     BUCKET_UPLOADS = "uploads"
     BUCKET_OUTPUTS = "outputs"
+    BUCKET_LOGS = "logs"
 
-    # Loader template (config.py lives in backend/src, so parent = backend/src)
+    # ==================== Paths ====================
     GHOST_LOADER_PATH = os.getenv(
         "GHOST_LOADER_PATH",
-        str(Path(__file__).resolve().parent / "core" / "ghost_loader" / "target" / "release" / "ghost_loader.exe"),
+        "backend/src/core/ghost_loader/target/release/ghost_loader.exe"
     )
+
+    # ==================== Celery / Redis ====================
+    CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
+    CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
+
+    # ==================== CORS ====================
+    CORS_ORIGINS = os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173"
+    ).split(",")
+
+    # ==================== Security ====================
+    BCrypt_LOG_ROUNDS = 12
+    MAX_UPLOAD_SIZE_MB = 50
+    BUILDS_EXPIRE_HOURS = 24

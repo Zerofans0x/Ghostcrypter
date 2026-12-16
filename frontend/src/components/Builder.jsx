@@ -33,7 +33,7 @@ const Builder = () => {
     const buildId = useAppStore(s => s.buildId); // Ensure buildId exists in store
 
     const isBusy = ["UPLOADING", "QUEUED", "BUILDING"].includes(status);
-    const isComplete = status === "SUCCESS"; // Backend returns uppercase enums
+    const isComplete = status === "SUCCESS" || status === "success";// Backend returns uppercase enums
     const isFailed = status === "FAILED";
 
     // Auto-clear store on mount if coming from another build

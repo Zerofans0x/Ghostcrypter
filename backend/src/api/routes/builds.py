@@ -33,11 +33,17 @@ def upload_payload(
             client.make_bucket(Config.BUCKET_UPLOADS)
     except Exception:
         pass
+        
     client.put_object(
         Config.BUCKET_UPLOADS, s3_key, io.BytesIO(data), len(data),
-        content_type="application/octet-stream",
+        content_type="application/octet-stream"
     )
-    return {"payload_s3_key": s3_key, "filename": file.filename, "sha256": payload_hash}
+    
+    return {
+        "payload_s3_key": s3_key,
+        "filename": file.filename,
+        "sha256": payload_hash
+    }
 
 
 @router.post("/build/start", response_model=BuildResponse)
@@ -65,11 +71,20 @@ def start_build(
     db.commit()
     db.refresh(build)
 
+    # Update user quota
     user.quota_used += 1
     db.commit()
 
+    # Send to Celery
     celery_app.send_task("src.workers.tasks.build_payload", args=[build.id])
-    return BuildResponse(id=build.id, status=build.status, progress=0)
+    
+    return BuildResponse(
+        id=build.id,
+        status=build.status,
+        progress=0,
+        logs="Build queued",
+        download_url=None
+    )
 
 
 @router.get("/build/{build_id}/status", response_model=BuildResponse)
@@ -78,16 +93,73 @@ def get_build_status(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    b = db.query(Build).filter(Build.id == build_id, Build.user_id == user.id).first()
+    b = db.query(Build).filter(
+        Build.id == build_id,
+        Build.user_id == user.id
+    ).first()
+    
     if not b:
         raise HTTPException(404, "Build not found")
 
-    download_url = None
-    if b.status == BuildStatus.SUCCESS and b.output_s3_key:
+    # ✅ Use stored URL first, regenerate if expired/missing
+    download_url = b.download_url
+    if not download_url and b.status == BuildStatus.SUCCESS and b.output_s3_key:
         client = get_minio_client()
-        download_url = get_presigned_url(client, Config.BUCKET_OUTPUTS, b.output_s3_key)
-
+        download_url = get_presigned_url(client, Config.BUCKET_OUTPUTS, b.output_s3_key, expiry_hours=24)
+    
     return BuildResponse(
-        id=b.id, status=b.status, progress=b.progress,
-        logs=b.logs, download_url=download_url,
+        id=b.id,
+        status=b.status.value,  # ✅ Use .value for lowercase enum
+        progress=b.progress,
+        logs=b.logs or "",
+        download_url=download_url,
+        output_hash=b.output_hash,
     )
+
+
+@router.get("/builds")
+def list_builds(
+    skip: int = 0,
+    limit: int = 20,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    builds = db.query(Build).filter(
+        Build.user_id == user.id
+    ).order_by(Build.created_at.desc()).offset(skip).limit(limit).all()
+    
+    return [
+        BuildResponse(
+            id=b.id,
+            status=b.status.value,
+            progress=b.progress,
+            logs=b.logs or "",
+            download_url=b.download_url,
+            payload_name=b.payload_name,
+            created_at=b.created_at.isoformat()
+        )
+        for b in builds
+    ]
+
+
+@router.post("/build/{build_id}/download")
+def download_build(
+    build_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    b = db.query(Build).filter(
+        Build.id == build_id,
+        Build.user_id == user.id,
+        Build.status == BuildStatus.SUCCESS
+    ).first()
+    
+    if not b:
+        raise HTTPException(404, "Build not found or not complete")
+    
+    if not b.download_url:
+        client = get_minio_client()
+        b.download_url = get_presigned_url(client, Config.BUCKET_OUTPUTS, b.output_s3_key, expiry_hours=24)
+        db.commit()
+    
+    return {"download_url": b.download_url}
