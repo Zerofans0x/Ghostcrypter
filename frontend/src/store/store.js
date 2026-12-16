@@ -1,16 +1,15 @@
+// frontend/src/store/store.js
 import { create } from 'zustand';
 import axios from 'axios';
 
 const API_URL = "http://localhost:8000/api/v1";
 
-// Auth headers for all requests
 const authHeaders = () => {
     const token = localStorage.getItem('token');
     return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
 export const useAppStore = create((set, get) => ({
-    // State
     user: null,
     token: localStorage.getItem('token') || null,
     builds: [],
@@ -21,7 +20,6 @@ export const useAppStore = create((set, get) => ({
     downloadUrl: null,
     pollId: null,
 
-    // Reset build state
     resetBuildState: () => {
         if (get().pollId) clearInterval(get().pollId);
         set({
@@ -34,7 +32,6 @@ export const useAppStore = create((set, get) => ({
         });
     },
 
-    // Fetch build status (handles both case enums)
     fetchBuildStatus: async (buildId) => {
         try {
             const res = await axios.get(`${API_URL}/build/${buildId}/status`, {
@@ -50,31 +47,23 @@ export const useAppStore = create((set, get) => ({
                 buildId: d.id,
             });
 
-            // Stop polling on terminal states (both cases supported)
-            const terminalStatus = ["SUCCESS", "success", "FAILED", "failed", "EXPIRED", "expired"];
+            const terminalStatus = ["success", "SUCCESS", "failed", "FAILED", "expired", "EXPIRED"];
             if (terminalStatus.includes(d.status)) {
-                if (get().pollId) {
-                    clearInterval(get().pollId);
-                    set({ pollId: null });
-                }
+                const pollId = get().pollId;
+                if (pollId) clearInterval(pollId);
+                set({ pollId: null });
             }
             return d;
         } catch (err) {
-            console.error("Status fetch failed", err);
+            console.error("Status fetch failed:", err);
             set({ logs: `Poll error: ${err.message}` });
         }
     },
 
-    // Start a new build
     startBuild: async (configJson, file) => {
         get().resetBuildState();
-        set({ 
-            status: "UPLOADING", 
-            currentBuildProgress: 0, 
-            logs: "Uploading payload...", 
-        });
+        set({ status: "UPLOADING", currentBuildProgress: 0, logs: "Uploading payload..." });
 
-        // Stage 1: Upload file
         let payloadInfo;
         try {
             const formData = new FormData();
@@ -88,16 +77,12 @@ export const useAppStore = create((set, get) => ({
             });
             payloadInfo = upRes.data;
         } catch (err) {
-            set({ 
-                status: "FAILED", 
-                logs: `Upload failed: ${err.response?.data?.detail || err.message}`,
-            });
+            set({ status: "FAILED", logs: `Upload failed: ${err.response?.data?.detail || err.message}` });
             return null;
         }
 
         set({ logs: "Payload uploaded, queuing build..." });
 
-        // Stage 2: Start build
         const res = await axios.post(`${API_URL}/build/start`, {
             payload_s3_key: payloadInfo.payload_s3_key,
             payload_name: payloadInfo.filename,
@@ -111,16 +96,12 @@ export const useAppStore = create((set, get) => ({
             buildId: data.id,
         });
 
-        // Stage 3: Poll for completion
-        const pollId = setInterval(() => {
-            get().fetchBuildStatus(data.id);
-        }, 2000);
+        const pollId = setInterval(() => get().fetchBuildStatus(data.id), 2000);
         set({ pollId });
 
         return data;
     },
 
-    // Login
     login: async (username, password) => {
         try {
             const res = await axios.post(`${API_URL}/auth/login`, { username, password });
@@ -133,26 +114,18 @@ export const useAppStore = create((set, get) => ({
         }
     },
 
-    // Logout
     logout: () => {
         if (get().pollId) clearInterval(get().pollId);
         set({ 
-            user: null, 
-            token: null, 
-            pollId: null, 
-            status: "IDLE",
-            buildId: null,
-            currentBuildProgress: 0,
-            logs: "",
-            downloadUrl: null,
+            user: null, token: null, pollId: null, status: "IDLE",
+            buildId: null, currentBuildProgress: 0, logs: "", downloadUrl: null,
         });
         localStorage.removeItem('token');
     },
 
-    // Get user builds
     fetchBuilds: async () => {
         try {
-            const res = await axios.get(`${API_URL}/builds`, { headers: authHeaders() });
+            const res = await axios.get(`${API_URL}/build/`, { headers: authHeaders() });
             set({ builds: res.data });
             return res.data;
         } catch (err) {

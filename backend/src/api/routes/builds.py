@@ -1,8 +1,11 @@
+# backend/src/api/routes/builds.py
 import hashlib
 import io
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
+
 from src.database import get_db
 from src.models import Build, BuildStatus, User
 from src.api.schemas import BuildStartRequest, BuildResponse
@@ -10,16 +13,16 @@ from src.workers.celery_app import celery_app
 from src.utils.s3_client import get_minio_client, get_presigned_url
 from src.utils.auth import get_current_user
 from src.config import Config
-from datetime import datetime, timedelta
 
 router = APIRouter()
 
 
-@router.post("/build/upload")
+@router.post("/upload")
 def upload_payload(
     file: UploadFile = File(...),
     user: User = Depends(get_current_user),
 ):
+    """Upload payload file to MinIO storage."""
     data = file.file.read()
     if not data:
         raise HTTPException(400, "Empty file")
@@ -46,12 +49,13 @@ def upload_payload(
     }
 
 
-@router.post("/build/start", response_model=BuildResponse)
+@router.post("/start", response_model=BuildResponse)
 def start_build(
     req: BuildStartRequest,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """Start a new build job."""
     # Quota gate
     if user.quota_used >= user.quota_total:
         raise HTTPException(403, "Build quota exhausted")
@@ -78,21 +82,23 @@ def start_build(
     # Send to Celery
     celery_app.send_task("src.workers.tasks.build_payload", args=[build.id])
     
+    # ✅ FIX: build.status is already a string from SQLAlchemy
     return BuildResponse(
         id=build.id,
-        status=build.status,
+        status=build.status,  # ← FIXED: Direct string, no .value
         progress=0,
         logs="Build queued",
         download_url=None
     )
 
 
-@router.get("/build/{build_id}/status", response_model=BuildResponse)
+@router.get("/{build_id}/status", response_model=BuildResponse)
 def get_build_status(
     build_id: int,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """Get build status and progress."""
     b = db.query(Build).filter(
         Build.id == build_id,
         Build.user_id == user.id
@@ -101,15 +107,23 @@ def get_build_status(
     if not b:
         raise HTTPException(404, "Build not found")
 
-    # ✅ Use stored URL first, regenerate if expired/missing
+    # Use stored URL first, regenerate if expired/missing
     download_url = b.download_url
     if not download_url and b.status == BuildStatus.SUCCESS and b.output_s3_key:
-        client = get_minio_client()
-        download_url = get_presigned_url(client, Config.BUCKET_OUTPUTS, b.output_s3_key, expiry_hours=24)
+        try:
+            client = get_minio_client()
+            download_url = get_presigned_url(
+                client, 
+                Config.BUCKET_OUTPUTS, 
+                b.output_s3_key
+            )
+        except Exception as e:
+            print(f"MinIO URL generation failed: {e}")
     
+    # ✅ FIX: build.status is already a string from SQLAlchemy
     return BuildResponse(
         id=b.id,
-        status=b.status.value,  # ✅ Use .value for lowercase enum
+        status=b.status,  # ← FIXED: Direct string, no .value
         progress=b.progress,
         logs=b.logs or "",
         download_url=download_url,
@@ -117,21 +131,23 @@ def get_build_status(
     )
 
 
-@router.get("/builds")
+@router.get("/", response_model=list[BuildResponse])
 def list_builds(
     skip: int = 0,
     limit: int = 20,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """List all builds for current user."""
     builds = db.query(Build).filter(
         Build.user_id == user.id
     ).order_by(Build.created_at.desc()).offset(skip).limit(limit).all()
     
+    # ✅ FIX: status is already string
     return [
         BuildResponse(
             id=b.id,
-            status=b.status.value,
+            status=b.status,  # ← FIXED: Direct string, no .value
             progress=b.progress,
             logs=b.logs or "",
             download_url=b.download_url,
@@ -142,12 +158,13 @@ def list_builds(
     ]
 
 
-@router.post("/build/{build_id}/download")
+@router.post("/{build_id}/download")
 def download_build(
     build_id: int,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """Get download URL for successful build."""
     b = db.query(Build).filter(
         Build.id == build_id,
         Build.user_id == user.id,
@@ -159,7 +176,11 @@ def download_build(
     
     if not b.download_url:
         client = get_minio_client()
-        b.download_url = get_presigned_url(client, Config.BUCKET_OUTPUTS, b.output_s3_key, expiry_hours=24)
+        b.download_url = get_presigned_url(
+            client, 
+            Config.BUCKET_OUTPUTS, 
+            b.output_s3_key
+        )
         db.commit()
     
     return {"download_url": b.download_url}

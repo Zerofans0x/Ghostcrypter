@@ -19,24 +19,36 @@ const Register = () => {
             await register(form.username, form.email, form.password, form.license_key);
             navigate("/builder");
         } catch (err) {
-            // Handle 422 validation errors properly
+            // Extract error message from response
             let errorMsg = "Registration failed";
             
-            if (err.response?.data) {
-                const detail = err.response.data.detail;
+            if (err.response) {
+                const data = err.response.data;
                 
-                // FastAPI validation errors come as an array of objects
-                if (Array.isArray(detail)) {
-                    errorMsg = detail.map(e => e.msg).join(', ');
-                } else if (typeof detail === 'string') {
-                    errorMsg = detail;
-                } else if (err.response.data.detail?.msg) {
-                    errorMsg = err.response.data.detail.msg;
+                // 422: FastAPI validation errors
+                if (err.response.status === 422) {
+                    errorMsg = Array.isArray(data.detail) 
+                        ? data.detail.map(e => e.msg).join(', ')
+                        : data.detail;
+                }
+                // 403: Forbidden (license issue)
+                else if (err.response.status === 403) {
+                    errorMsg = typeof data.detail === 'string' 
+                        ? data.detail 
+                        : "License key issue (expired, used, or invalid)";
+                }
+                // Generic error
+                else if (typeof data.detail === 'string') {
+                    errorMsg = data.detail;
                 }
             }
             
             setError(errorMsg);
-            console.error("Registration error:", err.response?.data);
+            console.error("🔍 Registration error details:", {
+                status: err.response?.status,
+                data: err.response?.data,
+                detail: err.response?.data?.detail,
+            });
         } finally { 
             setBusy(false); 
         }
@@ -68,7 +80,8 @@ const Register = () => {
                             value={form[key]} 
                             onChange={set(key)}
                             required={key !== "license_key"}
-                            className="w-full bg-ghost-900 border border-ghost-700 rounded p-3 mb-4 text-gray-100 focus:border-ghost-accent outline-none"/>
+                            className="w-full bg-ghost-900 border border-ghost-700 rounded p-3 text-gray-100 focus:border-ghost-accent outline-none"
+                            placeholder={key === "license_key" ? "GHOST-XXXXXXXX-XXXXXXXX" : ""}/>
                     </div>
                 ))}
 

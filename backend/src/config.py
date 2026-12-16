@@ -1,3 +1,4 @@
+# backend/src/config.py
 import os
 from dotenv import load_dotenv
 
@@ -6,13 +7,11 @@ load_dotenv()
 
 class Config:
     # ==================== Database ====================
-    # Use POSTGRES_URL for PostgreSQL
     POSTGRES_URL = os.getenv(
         "DATABASE_URL",
         "postgresql://ghostcrypter:ghostpass@localhost:5432/ghostcrypter"
     )
     
-    # Also keep SQLALCHEMY_DATABASE_URL as an alias (for compatibility)
     SQLALCHEMY_DATABASE_URL = POSTGRES_URL
 
     # ==================== JWT Auth ====================
@@ -24,7 +23,7 @@ class Config:
     ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv(
         "ACCESS_TOKEN_EXPIRE_MINUTES",
         "1440"
-    ))  # 24 hours
+    ))
 
     # ==================== MinIO / S3 ====================
     MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "localhost:9000")
@@ -32,7 +31,6 @@ class Config:
     MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "minioadmin")
     MINIO_SECURE = os.getenv("MINIO_SECURE", "false").lower() in ("true", "1", "yes")
 
-    # S3 Bucket Names
     BUCKET_UPLOADS = "uploads"
     BUCKET_OUTPUTS = "outputs"
     BUCKET_LOGS = "logs"
@@ -40,7 +38,7 @@ class Config:
     # ==================== Paths ====================
     GHOST_LOADER_PATH = os.getenv(
         "GHOST_LOADER_PATH",
-        "backend/src/core/ghost_loader/target/release/ghost_loader.exe"
+        "C:/development/startups/Ghostcrypter/backend/src/core/ghost_loader/target/release/ghost_loader.exe"
     )
 
     # ==================== Celery / Redis ====================
