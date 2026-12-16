@@ -1,10 +1,10 @@
-# src/main.py
+# backend/src/main.py
 import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from src.database import engine, Base, get_db
 from src.models import User, Build, Preset, License, APIToken
-from src.api.routes import auth, builds, presets, licenses
+from src.api.routes import auth, builds, presets, licenses  # ← Added licenses
 from src.config import Config
 
 # Setup logging
@@ -12,7 +12,6 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("uvicorn")
 
 def startup_db():
-    """Create all database tables on startup."""
     try:
         Base.metadata.create_all(bind=engine)
         log.info("✅ Database tables created/verified")
@@ -44,7 +43,7 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(builds.router, prefix="/api/v1/build", tags=["Builds"])
 app.include_router(presets.router, prefix="/api/v1/presets", tags=["Presets"])
-app.include_router(licenses.router, prefix="/api/v1/licenses", tags=["Licenses"])
+app.include_router(licenses.router, prefix="/api/v1/licenses", tags=["Licenses"])  # ← Added
 
 # Health check
 @app.get("/")

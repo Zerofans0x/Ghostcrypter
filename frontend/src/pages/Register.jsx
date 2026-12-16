@@ -14,12 +14,32 @@ const Register = () => {
     const submit = async (e) => {
         e.preventDefault();
         setBusy(true); setError("");
+        
         try {
             await register(form.username, form.email, form.password, form.license_key);
             navigate("/builder");
         } catch (err) {
-            setError(err.response?.data?.detail || "Registration failed");
-        } finally { setBusy(false); }
+            // Handle 422 validation errors properly
+            let errorMsg = "Registration failed";
+            
+            if (err.response?.data) {
+                const detail = err.response.data.detail;
+                
+                // FastAPI validation errors come as an array of objects
+                if (Array.isArray(detail)) {
+                    errorMsg = detail.map(e => e.msg).join(', ');
+                } else if (typeof detail === 'string') {
+                    errorMsg = detail;
+                } else if (err.response.data.detail?.msg) {
+                    errorMsg = err.response.data.detail.msg;
+                }
+            }
+            
+            setError(errorMsg);
+            console.error("Registration error:", err.response?.data);
+        } finally { 
+            setBusy(false); 
+        }
     };
 
     return (
@@ -29,7 +49,11 @@ const Register = () => {
                 <h2 className="text-2xl font-bold text-ghost-accent mb-1">Create your account</h2>
                 <p className="text-gray-400 text-sm mb-6">Your license key is bound to this account — one use only.</p>
 
-                {error && <div className="bg-red-900/40 border border-red-700 rounded p-3 text-sm mb-4">{error}</div>}
+                {error && (
+                    <div className="bg-red-900/40 border border-red-700 rounded p-3 text-sm mb-4">
+                        {error}
+                    </div>
+                )}
 
                 {[
                     ["username", "Username", "text"],
@@ -39,13 +63,16 @@ const Register = () => {
                 ].map(([key, label, type]) => (
                     <div key={key} className="mb-4">
                         <label className="block text-sm text-gray-400 mb-1">{label}</label>
-                        <input type={type} value={form[key]} onChange={set(key)}
-                            className="w-full bg-ghost-900 border border-ghost-700 rounded p-3 mb-4 
-               text-gray-100 focus:border-ghost-accent outline-none"/>
+                        <input 
+                            type={type} 
+                            value={form[key]} 
+                            onChange={set(key)}
+                            required={key !== "license_key"}
+                            className="w-full bg-ghost-900 border border-ghost-700 rounded p-3 mb-4 text-gray-100 focus:border-ghost-accent outline-none"/>
                     </div>
                 ))}
 
-                <button disabled={busy}
+                <button type="submit" disabled={busy}
                     className="w-full bg-ghost-accent text-black font-bold py-3 rounded hover:bg-emerald-600 disabled:opacity-50">
                     {busy ? "Creating…" : "Create Account"}
                 </button>

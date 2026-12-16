@@ -1,4 +1,4 @@
-# src/api/routes/licenses.py
+# backend/src/api/routes/licenses.py
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
@@ -40,11 +40,17 @@ def create_license(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # Check if key already exists
+    existing = db.query(License).filter(License.key == license_data.key).first()
+    if existing:
+        raise HTTPException(400, "License key already exists")
+    
     new_license = License(
         key=license_data.key,
         builds_quota=license_data.builds_quota,
         duration_days=license_data.duration_days,
-        is_active=True
+        is_active=True,
+        is_used=False
     )
     db.add(new_license)
     db.commit()
@@ -64,4 +70,4 @@ def deactivate_license(
     
     lic.is_active = False
     db.commit()
-    return {"detail": "License deactivated"}
+    return {"detail": "License deactivated", "license_key": lic.key}

@@ -21,7 +21,6 @@ from src.utils.auth import (
 )
 
 router = APIRouter()
-
 RESET_TOKEN_MINUTES = 30
 
 
@@ -31,7 +30,6 @@ RESET_TOKEN_MINUTES = 30
 def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.username == req.username).first()
 
-    # Always return success — never leak whether a username exists
     if not user:
         return {"detail": "If that account exists, a reset token has been issued."}
 
@@ -40,7 +38,6 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user.reset_token_expires = datetime.utcnow() + timedelta(minutes=RESET_TOKEN_MINUTES)
     db.commit()
 
-    # DEV MODE: show token directly
     return {
         "detail": "Reset token issued (valid 30 minutes).",
         "dev_token": raw_token,
@@ -71,13 +68,23 @@ def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
 # ==================== Helpers ====================
 
 def _days_left(lic: License) -> int:
-    if not lic or not lic.activated_at:
+    if not lic:
         return 0
-    elapsed = datetime.utcnow() - lic.activated_at.replace(tzinfo=None)
+    
+    # For NEW/UNUSED licenses: check from created_at
+    if not lic.activated_at:
+        created = lic.created_at.replace(tzinfo=None)
+        elapsed = datetime.utcnow() - created
+        return max(0, lic.duration_days - elapsed.days)
+    
+    # For ACTIVE/USED licenses: check from activated_at
+    activated = lic.activated_at.replace(tzinfo=None)
+    elapsed = datetime.utcnow() - activated
     return max(0, lic.duration_days - elapsed.days)
 
 
 def _user_response(user: User, lic: License = None) -> UserResponse:
+    """Build UserResponse model with license status."""
     return UserResponse(
         id=user.id,
         username=user.username,
@@ -95,6 +102,7 @@ def _user_response(user: User, lic: License = None) -> UserResponse:
 def register(req: RegisterRequest, db: Session = Depends(get_db)):
     if db.query(User).filter(User.username == req.username).first():
         raise HTTPException(400, "Username already taken")
+    
     if db.query(User).filter(User.email == req.email).first():
         raise HTTPException(400, "Email already registered")
 
@@ -105,7 +113,7 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
         raise HTTPException(403, "License key has been revoked")
     if license.is_used:
         raise HTTPException(403, "License key already used")
-    if _days_left(license) == 0:
+    if _days_left(license) <= 0:
         raise HTTPException(403, "License key has expired")
 
     user = User(
@@ -137,7 +145,7 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
         raise HTTPException(401, "Incorrect username or password")
 
     lic = db.query(License).filter(License.used_by == user.id).first()
-    if lic and (not lic.is_active or _days_left(lic) == 0):
+    if lic and (not lic.is_active or _days_left(lic) <= 0):
         raise HTTPException(403, "License expired or revoked")
 
     token = create_access_token(data={"sub": str(user.id)})
