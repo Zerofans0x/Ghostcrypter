@@ -6,7 +6,7 @@ load_dotenv()
 
 class Config:
     # ==================== Database ====================
-    # Use POSTGRES_URL for PostgreSQL (your current setup)
+    # Use POSTGRES_URL for PostgreSQL
     POSTGRES_URL = os.getenv(
         "DATABASE_URL",
         "postgresql://ghostcrypter:ghostpass@localhost:5432/ghostcrypter"
@@ -44,20 +44,15 @@ class Config:
     )
 
     # ==================== Celery / Redis ====================
-    # In src/config.py, under Celery section:
-
-# Celery / Redis
-CELERY_BROKER_URL = os.getenv(
-    "CELERY_BROKER_URL",
-    "redis://localhost:6379/0"
-)
-CELERY_RESULT_BACKEND = os.getenv(
-    "CELERY_RESULT_BACKEND",
-    "redis://localhost:6379/0"
-)
-
-# Alias for Celery app (optional, but supports existing code)
-REDIS_URL = os.getenv("REDIS_URL", CELERY_BROKER_URL)
+    CELERY_BROKER_URL = os.getenv(
+        "CELERY_BROKER_URL",
+        "redis://localhost:6379/0"
+    )
+    CELERY_RESULT_BACKEND = os.getenv(
+        "CELERY_RESULT_BACKEND",
+        "redis://localhost:6379/0"
+    )
+    REDIS_URL = os.getenv("REDIS_URL", CELERY_BROKER_URL)
 
     # ==================== CORS ====================
     CORS_ORIGINS = os.getenv(

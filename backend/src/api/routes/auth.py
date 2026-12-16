@@ -1,16 +1,23 @@
 import secrets
 from datetime import datetime, timedelta
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+
 from src.database import get_db
 from src.models import User, License
 from src.api.schemas import (
-    RegisterRequest, LoginRequest, AuthResponse, UserResponse,
-    ForgotPasswordRequest, ResetPasswordRequest,
+    RegisterRequest, 
+    LoginRequest, 
+    AuthResponse, 
+    UserResponse,
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
 )
 from src.utils.auth import (
-    create_access_token, verify_password, get_password_hash, get_current_user,
+    create_access_token, 
+    verify_password, 
+    get_password_hash, 
+    get_current_user,
 )
 
 router = APIRouter()
@@ -18,7 +25,7 @@ router = APIRouter()
 RESET_TOKEN_MINUTES = 30
 
 
-# ---------- Password reset ----------
+# ==================== Password Reset ====================
 
 @router.post("/forgot-password")
 def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
@@ -29,16 +36,15 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
         return {"detail": "If that account exists, a reset token has been issued."}
 
     raw_token = secrets.token_urlsafe(32)
-    user.reset_token = get_password_hash(raw_token)   # store hash, not the token
+    user.reset_token = get_password_hash(raw_token)
     user.reset_token_expires = datetime.utcnow() + timedelta(minutes=RESET_TOKEN_MINUTES)
     db.commit()
 
-    # ── DEV MODE: show token directly ─────────────────────────────
+    # DEV MODE: show token directly
     return {
         "detail": "Reset token issued (valid 30 minutes).",
-        "dev_token": raw_token,      # ← REMOVE when email is wired up
+        "dev_token": raw_token,
     }
-    # ── PRODUCTION: send via email here instead ──────────────────
 
 
 @router.post("/reset-password")
@@ -47,7 +53,6 @@ def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
 
     for u in candidates:
         if u.reset_token_expires and u.reset_token_expires.replace(tzinfo=None) < datetime.utcnow():
-            # expired — clean up, carry on
             u.reset_token = None
             u.reset_token_expires = None
             db.commit()
@@ -63,15 +68,16 @@ def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
     raise HTTPException(400, "Invalid or expired token")
 
 
-# ---------- Helpers ----------
+# ==================== Helpers ====================
 
-def _days_left(license: License) -> int:
-    elapsed = datetime.utcnow() - license.created_at.replace(tzinfo=None)
-    return max(0, license.duration_days - elapsed.days)
+def _days_left(lic: License) -> int:
+    if not lic or not lic.activated_at:
+        return 0
+    elapsed = datetime.utcnow() - lic.activated_at.replace(tzinfo=None)
+    return max(0, lic.duration_days - elapsed.days)
 
 
-def _user_response(db: Session, user: User) -> UserResponse:
-    lic = db.query(License).filter(License.used_by == user.id).first()
+def _user_response(user: User, lic: License = None) -> UserResponse:
     return UserResponse(
         id=user.id,
         username=user.username,
@@ -83,7 +89,7 @@ def _user_response(db: Session, user: User) -> UserResponse:
     )
 
 
-# ---------- Auth ----------
+# ==================== Auth Routes ====================
 
 @router.post("/register", response_model=AuthResponse)
 def register(req: RegisterRequest, db: Session = Depends(get_db)):
@@ -98,7 +104,7 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
     if not license.is_active:
         raise HTTPException(403, "License key has been revoked")
     if license.is_used:
-        raise HTTPException(403, "License key already used by another account")
+        raise HTTPException(403, "License key already used")
     if _days_left(license) == 0:
         raise HTTPException(403, "License key has expired")
 
@@ -115,11 +121,13 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
 
     license.is_used = True
     license.used_by = user.id
+    license.activated_at = datetime.utcnow()
+    license.expires_at = datetime.utcnow() + timedelta(days=license.duration_days)
     db.commit()
     db.refresh(user)
 
     token = create_access_token(data={"sub": str(user.id)})
-    return AuthResponse(access_token=token, user=_user_response(db, user))
+    return AuthResponse(access_token=token, user=_user_response(user, license))
 
 
 @router.post("/login", response_model=AuthResponse)
@@ -133,9 +141,10 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
         raise HTTPException(403, "License expired or revoked")
 
     token = create_access_token(data={"sub": str(user.id)})
-    return AuthResponse(access_token=token, user=_user_response(db, user))
+    return AuthResponse(access_token=token, user=_user_response(user, lic))
 
 
 @router.get("/me", response_model=UserResponse)
 def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _user_response(db, user)
+    lic = db.query(License).filter(License.used_by == user.id).first()
+    return _user_response(user, lic)
