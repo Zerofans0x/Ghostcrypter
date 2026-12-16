@@ -7,8 +7,10 @@ edition = "2021"
 aes = "0.8"
 cbc = "0.1"
 cipher = "0.4"
+rand = "0.8"  # << ADDED THIS LINE
+getrandom = "0.2"  # << Added for cross-platform randomness
 
 [profile.release]
-opt-level = "z"  # Optimize for size
+opt-level = "z"
 lto = true
 strip = true
